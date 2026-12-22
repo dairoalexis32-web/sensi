@@ -6,6 +6,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -43,7 +44,7 @@ jobs:
               <package android:name="com.dts.freefireth"/>
               <package android:name="com.dts.freefiremax"/>
             </queries>
-            <application android:label="Sensi FF" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="Sensibilidades con Dairo &#128122;" android:icon="@drawable/icono" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -53,78 +54,119 @@ jobs:
             </application>
           </manifest>
           EOF
+          mkdir -p app/src/main/res/drawable
+          if [ -f .github/icono.png ]; then
+            cp .github/icono.png app/src/main/res/drawable/icono.png
+          else
+          cat > app/src/main/res/drawable/icono.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#0B1020" android:pathData="M0,0h108v108h-108z"/>
+            <path android:strokeColor="#00E5FF" android:strokeWidth="6" android:pathData="M54,24a30,30 0,1 1,-0.1 0z"/>
+            <path android:strokeColor="#FF2D75" android:strokeWidth="6" android:pathData="M54,12v30M54,66v30M12,54h30M66,54h30"/>
+          </vector>
+          EOF
+          fi
           cat > app/src/main/java/com/dairo/sensi/MainActivity.java <<'EOF'
           package com.dairo.sensi;
 
           import android.app.*;
           import android.content.*;
+          import android.graphics.*;
+          import android.graphics.drawable.Drawable;
           import android.os.*;
-          import android.provider.Settings;
           import android.view.*;
           import android.widget.*;
 
           public class MainActivity extends Activity {
-            LinearLayout box;
-            TextView result;
+            LinearLayout box, results;
+            EditText model;
+            RadioGroup ramGroup;
+            String copy = "";
 
             @Override public void onCreate(Bundle b) {
               super.onCreate(b);
               box = new LinearLayout(this);
               box.setOrientation(LinearLayout.VERTICAL);
-              box.setPadding(40, 80, 40, 80);
+              box.setPadding(50, 90, 50, 90);
               ScrollView scroll = new ScrollView(this);
-              scroll.setBackgroundColor(0xFF101C2C);
               scroll.addView(box);
-              setContentView(scroll);
+              FrameLayout root = new FrameLayout(this);
+              root.setBackground(new Fondo());
+              root.addView(scroll);
+              root.addView(new Borde(this));
+              setContentView(root);
 
-              text("Sensi FF", 30, 0xFFFFC531);
-              text("Valores de partida para tu celular (escala 0 a 200)", 15, 0xFFB8C7DA);
-              button("Mi celular, sin DPI", v -> generate(false));
-              button("Mi celular, con DPI", v -> generate(true));
-              result = text("Toca un botón para ver tu sensibilidad.", 18, 0xFFFFFFFF);
-              result.setTextIsSelectable(true);
+              ImageView img = new ImageView(this);
+              img.setImageResource(R.drawable.icono);
+              box.addView(img, new LinearLayout.LayoutParams(-1, 280));
+              text("Sensibilidades con Dairo \uD83D\uDC7A", 26, 0xFFFFFFFF);
+              text("Modelo del celular", 15, 0xFF8FE9FF);
+              model = new EditText(this);
+              model.setText(Build.MANUFACTURER + " " + Build.MODEL);
+              model.setTextColor(0xFFFFFFFF);
+              model.setSingleLine(true);
+              box.addView(model);
+
+              text("Memoria RAM de ese celular", 15, 0xFF8FE9FF);
+              ramGroup = new RadioGroup(this);
+              String[] options = {"2 a 3 GB", "4 a 5 GB", "6 GB o más"};
+              for (int i = 0; i < 3; i++) {
+                RadioButton r = new RadioButton(this);
+                r.setId(i + 1);
+                r.setText(options[i]);
+                r.setTextColor(0xFFFFFFFF);
+                ramGroup.addView(r);
+              }
+              ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+              ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
+              int ram = (int) Math.ceil(m.totalMem / 1073741824.0);
+              ramGroup.check(ram <= 3 ? 1 : ram <= 5 ? 2 : 3);
+              box.addView(ramGroup);
+
+              button("Ver sensibilidad sin DPI", v -> generate(false));
+              button("Ver sensibilidad con DPI", v -> generate(true));
+              results = new LinearLayout(this);
+              results.setOrientation(LinearLayout.VERTICAL);
+              box.addView(results);
               button("Copiar", v -> {
+                if (copy.isEmpty()) { toast("Primero genera una sensibilidad"); return; }
                 ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                  .setPrimaryClip(ClipData.newPlainText("sensi", result.getText()));
+                  .setPrimaryClip(ClipData.newPlainText("sensi", copy));
                 toast("Copiado");
-              });
-              button("Abrir opciones de desarrollador", v -> {
-                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
-                catch (Exception e) { toast("Primero activa las opciones de desarrollador"); }
               });
               button("Abrir Free Fire", v -> open("com.dts.freefireth"));
               button("Abrir Free Fire MAX", v -> open("com.dts.freefiremax"));
             }
 
             void generate(boolean dpi) {
-              ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
-              ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
-              int ram = (int) Math.ceil(m.totalMem / 1073741824.0);
-              float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
-              int sw = getResources().getConfiguration().smallestScreenWidthDp;
-
-              int[] val = ram <= 3 ? new int[]{192, 187, 182, 167, 90, 160}
-                        : ram <= 5 ? new int[]{172, 177, 162, 145, 105, 75}
-                        : new int[]{157, 165, 155, 138, 92, 68};
+              int tier = ramGroup.getCheckedRadioButtonId() - 1;
+              int[][] all = {{192, 187, 182, 167, 90, 160}, {172, 177, 162, 145, 105, 75}, {157, 165, 155, 138, 92, 68}};
               String[] names = {"General", "Mira de punto rojo", "Mira 2x", "Mira 4x", "Francotirador", "Cámara libre"};
-
-              StringBuilder s = new StringBuilder();
-              s.append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
-               .append("\nRAM: ").append(ram).append(" GB, pantalla: ").append(Math.round(hz))
-               .append(" Hz\nAncho mínimo actual: ").append(sw).append(" dp\n\n");
-              for (int i = 0; i < val.length; i++) {
-                int n = val[i];
-                if (hz >= 89) n -= 5;
-                if (dpi) n -= 10;
-                s.append(names[i]).append(": ").append(n).append("\n");
+              results.removeAllViews();
+              String title = model.getText().toString().trim() + (dpi ? " (con DPI)" : " (sin DPI)");
+              TextView t = new TextView(this);
+              t.setText(title);
+              t.setTextSize(19);
+              t.setTextColor(0xFFFFC531);
+              results.addView(t);
+              copy = title;
+              for (int i = 0; i < 6; i++) {
+                int n = all[tier][i] - (dpi ? 10 : 0);
+                results.addView(new Barra(this, names[i], n), new LinearLayout.LayoutParams(-1, 130));
+                copy += "\n" + names[i] + ": " + n;
               }
-              s.append("Botón de disparo: ").append(ram <= 3 ? 52 : 46).append("%\n");
+              String extra = "Botón de disparo: " + (tier == 0 ? 52 : 46) + "%";
               if (dpi) {
-                int nuevo = Math.max(sw, Math.min(sw + 40, 520));
-                s.append("\nDPI: en opciones de desarrollador, cambia \"Ancho mínimo\" a ")
-                 .append(nuevo).append(".\nAnota ").append(sw).append(" para volver a como estaba.");
+                int sw = getResources().getConfiguration().smallestScreenWidthDp;
+                extra += "\nDPI (Ancho mínimo): súbelo unos 40 sobre tu número actual, sin pasar de 520."
+                  + " En este celular es " + sw + ". Anota el original para volver.";
               }
-              result.setText(s.toString());
+              TextView e = new TextView(this);
+              e.setText(extra);
+              e.setTextColor(0xFFFFFFFF);
+              e.setTextSize(16);
+              results.addView(e);
+              copy += "\n" + extra;
             }
 
             void open(String pkg) {
@@ -135,14 +177,13 @@ jobs:
 
             void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
 
-            TextView text(String t, int size, int color) {
+            void text(String t, int size, int color) {
               TextView v = new TextView(this);
               v.setText(t);
               v.setTextSize(size);
               v.setTextColor(color);
-              v.setPadding(0, 16, 0, 16);
+              v.setPadding(0, 20, 0, 10);
               box.addView(v);
-              return v;
             }
 
             void button(String t, View.OnClickListener l) {
@@ -151,6 +192,65 @@ jobs:
               v.setAllCaps(false);
               v.setOnClickListener(l);
               box.addView(v);
+            }
+
+            static class Barra extends View {
+              final String name; final int n;
+              final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              Barra(Context c, String name, int n) { super(c); this.name = name; this.n = n; }
+              @Override protected void onDraw(Canvas c) {
+                float w = getWidth();
+                p.setShader(null);
+                p.setColor(0xFFFFFFFF);
+                p.setTextSize(40);
+                p.setTextAlign(Paint.Align.LEFT);
+                c.drawText(name, 0, 55, p);
+                p.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(n + " / 200", w, 55, p);
+                p.setColor(0x44FFFFFF);
+                c.drawRoundRect(0, 80, w, 100, 10, 10, p);
+                p.setColor(0xFFFFFFFF);
+                p.setShader(new LinearGradient(0, 0, w, 0, 0xFF00E5FF, 0xFFFF2D75, Shader.TileMode.CLAMP));
+                float x = w * n / 200f;
+                c.drawRoundRect(0, 80, x, 100, 10, 10, p);
+                c.drawCircle(x, 90, 18, p);
+              }
+            }
+
+            static class Borde extends View {
+              final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              final Matrix m = new Matrix();
+              float angle;
+              Borde(Context c) { super(c); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5); }
+              @Override protected void onDraw(Canvas c) {
+                float w = getWidth(), h = getHeight();
+                SweepGradient g = new SweepGradient(w / 2, h / 2,
+                  new int[]{Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED}, null);
+                m.setRotate(angle = (angle + 3) % 360, w / 2, h / 2);
+                g.setLocalMatrix(m);
+                p.setShader(g);
+                c.drawRoundRect(8, 8, w - 8, h - 8, 50, 50, p);
+                postInvalidateDelayed(30);
+              }
+            }
+
+            static class Fondo extends Drawable {
+              final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              @Override public void draw(Canvas c) {
+                float w = getBounds().width(), h = getBounds().height();
+                c.drawColor(0xFF0B1020);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(3);
+                p.setColor(0x2200E5FF);
+                for (int r = 120; r < w; r += 120) c.drawCircle(w, h * 0.2f, r, p);
+                p.setColor(0x22FF2D75);
+                for (int r = 120; r < w; r += 120) c.drawCircle(0, h * 0.8f, r, p);
+                p.setColor(0x14FFFFFF);
+                for (float x = -h; x < w; x += 90) c.drawLine(x, h, x + h, 0, p);
+              }
+              @Override public void setAlpha(int a) {}
+              @Override public void setColorFilter(ColorFilter f) {}
+              @Override public int getOpacity() { return PixelFormat.OPAQUE; }
             }
           }
           EOF
