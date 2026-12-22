@@ -1,0 +1,162 @@
+name: Crear APK Sensi
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Generar proyecto
+        run: |
+          mkdir -p app/src/main/java/com/dairo/sensi
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "Sensi"
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.0' }
+          android {
+            namespace 'com.dairo.sensi'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.dairo.sensi'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+          }
+          tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <queries>
+              <package android:name="com.dts.freefireth"/>
+              <package android:name="com.dts.freefiremax"/>
+            </queries>
+            <application android:label="Sensi FF" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/dairo/sensi/MainActivity.java <<'EOF'
+          package com.dairo.sensi;
+
+          import android.app.*;
+          import android.content.*;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.view.*;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+            LinearLayout box;
+            TextView result;
+
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              box = new LinearLayout(this);
+              box.setOrientation(LinearLayout.VERTICAL);
+              box.setPadding(40, 80, 40, 80);
+              ScrollView scroll = new ScrollView(this);
+              scroll.setBackgroundColor(0xFF101C2C);
+              scroll.addView(box);
+              setContentView(scroll);
+
+              text("Sensi FF", 30, 0xFFFFC531);
+              text("Valores de partida para tu celular (escala 0 a 200)", 15, 0xFFB8C7DA);
+              button("Mi celular, sin DPI", v -> generate(false));
+              button("Mi celular, con DPI", v -> generate(true));
+              result = text("Toca un botón para ver tu sensibilidad.", 18, 0xFFFFFFFF);
+              result.setTextIsSelectable(true);
+              button("Copiar", v -> {
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                  .setPrimaryClip(ClipData.newPlainText("sensi", result.getText()));
+                toast("Copiado");
+              });
+              button("Abrir opciones de desarrollador", v -> {
+                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
+                catch (Exception e) { toast("Primero activa las opciones de desarrollador"); }
+              });
+              button("Abrir Free Fire", v -> open("com.dts.freefireth"));
+              button("Abrir Free Fire MAX", v -> open("com.dts.freefiremax"));
+            }
+
+            void generate(boolean dpi) {
+              ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+              ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
+              int ram = (int) Math.ceil(m.totalMem / 1073741824.0);
+              float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
+              int sw = getResources().getConfiguration().smallestScreenWidthDp;
+
+              int[] val = ram <= 3 ? new int[]{192, 187, 182, 167, 90, 160}
+                        : ram <= 5 ? new int[]{172, 177, 162, 145, 105, 75}
+                        : new int[]{157, 165, 155, 138, 92, 68};
+              String[] names = {"General", "Mira de punto rojo", "Mira 2x", "Mira 4x", "Francotirador", "Cámara libre"};
+
+              StringBuilder s = new StringBuilder();
+              s.append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+               .append("\nRAM: ").append(ram).append(" GB, pantalla: ").append(Math.round(hz))
+               .append(" Hz\nAncho mínimo actual: ").append(sw).append(" dp\n\n");
+              for (int i = 0; i < val.length; i++) {
+                int n = val[i];
+                if (hz >= 89) n -= 5;
+                if (dpi) n -= 10;
+                s.append(names[i]).append(": ").append(n).append("\n");
+              }
+              s.append("Botón de disparo: ").append(ram <= 3 ? 52 : 46).append("%\n");
+              if (dpi) {
+                int nuevo = Math.max(sw, Math.min(sw + 40, 520));
+                s.append("\nDPI: en opciones de desarrollador, cambia \"Ancho mínimo\" a ")
+                 .append(nuevo).append(".\nAnota ").append(sw).append(" para volver a como estaba.");
+              }
+              result.setText(s.toString());
+            }
+
+            void open(String pkg) {
+              Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+              if (i != null) startActivity(i);
+              else toast("Ese juego no está instalado");
+            }
+
+            void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
+
+            TextView text(String t, int size, int color) {
+              TextView v = new TextView(this);
+              v.setText(t);
+              v.setTextSize(size);
+              v.setTextColor(color);
+              v.setPadding(0, 16, 0, 16);
+              box.addView(v);
+              return v;
+            }
+
+            void button(String t, View.OnClickListener l) {
+              Button v = new Button(this);
+              v.setText(t);
+              v.setAllCaps(false);
+              v.setOnClickListener(l);
+              box.addView(v);
+            }
+          }
+          EOF
+      - name: Compilar
+        run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SensiFF-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
