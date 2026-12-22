@@ -43,9 +43,13 @@ jobs:
             <queries>
               <package android:name="com.dts.freefireth"/>
               <package android:name="com.dts.freefiremax"/>
+              <intent>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+              </intent>
             </queries>
             <application android:label="Sensibilidades con Dairo &#128122;" android:icon="@drawable/icono" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
@@ -65,6 +69,13 @@ jobs:
             <path android:strokeColor="#FF2D75" android:strokeWidth="6" android:pathData="M54,12v30M54,66v30M12,54h30M66,54h30"/>
           </vector>
           EOF
+          fi
+          if [ -f .github/mouse.png ]; then
+            cp .github/mouse.png app/src/main/res/drawable/mouse.jpg
+          elif [ -f .github/mouse.jpg ]; then
+            cp .github/mouse.jpg app/src/main/res/drawable/mouse.jpg
+          else
+            echo "Falta subir .github/mouse.png"; exit 1
           fi
           cat > app/src/main/java/com/dairo/sensi/MainActivity.java <<'EOF'
           package com.dairo.sensi;
@@ -106,6 +117,18 @@ jobs:
               model.setTextColor(0xFFFFFFFF);
               model.setSingleLine(true);
               box.addView(model);
+              String[] brands = {"Samsung", "Xiaomi", "Redmi", "POCO", "Motorola", "Vivo", "iQOO", "OPPO", "realme", "OnePlus",
+              "Huawei", "Honor", "Infinix", "Tecno", "itel", "Apple iPhone", "Google Pixel", "Nokia", "Sony",
+              "LG", "ASUS", "Lenovo", "ZTE", "Nubia", "RedMagic", "Alcatel", "TCL", "BLU", "Wiko", "Meizu",
+              "HTC", "Nothing", "Sharp", "Ulefone", "Blackview", "Doogee", "Oukitel", "Cubot", "Umidigi",
+              "Kalley", "Krip", "Hyundai", "Lanix", "Multilaser", "Positivo", "Philips", "Panasonic", "BlackBerry", "CAT", "Black Shark"};
+              java.util.Arrays.sort(brands, String.CASE_INSENSITIVE_ORDER);
+              button("Elegir marca \u25BC", v -> new AlertDialog.Builder(this).setTitle("Marcas")
+                .setItems(brands, (d, i) -> {
+                  model.setText(brands[i] + " ");
+                  model.setSelection(model.length());
+                  model.requestFocus();
+                }).show());
 
               text("Memoria RAM de ese celular", 15, 0xFF8FE9FF);
               ramGroup = new RadioGroup(this);
@@ -136,6 +159,37 @@ jobs:
               });
               button("Abrir Free Fire", v -> open("com.dts.freefireth"));
               button("Abrir Free Fire MAX", v -> open("com.dts.freefiremax"));
+
+              text("Mi otra app: toca la imagen", 17, 0xFF8FE9FF);
+              ImageView other = new ImageView(this);
+              other.setImageResource(R.drawable.mouse);
+              other.setAdjustViewBounds(true);
+              other.setOnClickListener(v -> openByName("Dairo Mouse GG"));
+              box.addView(other, new LinearLayout.LayoutParams(-1, -2));
+              if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+              }
+            }
+
+            @Override public void onWindowFocusChanged(boolean focus) {
+              super.onWindowFocusChanged(focus);
+              if (focus) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
+
+            void openByName(String name) {
+              Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+              for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(q, 0)) {
+                if (r.loadLabel(getPackageManager()).toString().equalsIgnoreCase(name)) {
+                  open(r.activityInfo.packageName);
+                  return;
+                }
+              }
+              toast(name + " no está instalada");
             }
 
             void generate(boolean dpi) {
@@ -172,7 +226,7 @@ jobs:
             void open(String pkg) {
               Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
               if (i != null) startActivity(i);
-              else toast("Ese juego no está instalado");
+              else toast("Esa app no está instalada");
             }
 
             void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
@@ -190,8 +244,16 @@ jobs:
               Button v = new Button(this);
               v.setText(t);
               v.setAllCaps(false);
+              v.setTextColor(0xFFFFFFFF);
+              android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+              g.setColor(0x22FFFFFF);
+              g.setCornerRadius(30);
+              g.setStroke(2, 0x8800E5FF);
+              v.setBackground(g);
               v.setOnClickListener(l);
-              box.addView(v);
+              LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+              p.setMargins(0, 12, 0, 12);
+              box.addView(v, p);
             }
 
             static class Barra extends View {
