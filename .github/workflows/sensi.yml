@@ -113,10 +113,8 @@ jobs:
               root.addView(scroll);
               root.addView(new Borde(this));
               setContentView(root);
+              adjust(getResources().getConfiguration());
 
-              ImageView img = new ImageView(this);
-              img.setImageResource(R.drawable.icono);
-              box.addView(img, new LinearLayout.LayoutParams(-1, 280));
               text("Sensibilidades con Dairo \uD83D\uDC7A", 26, 0xFFFFFFFF);
               text("Modelo del celular", 15, 0xFF8FE9FF);
               model = new EditText(this);
@@ -130,12 +128,21 @@ jobs:
               "HTC", "Nothing", "Sharp", "Ulefone", "Blackview", "Doogee", "Oukitel", "Cubot", "Umidigi",
               "Kalley", "Krip", "Hyundai", "Lanix", "Multilaser", "Positivo", "Philips", "Panasonic", "BlackBerry", "CAT", "Black Shark"};
               java.util.Arrays.sort(brands, String.CASE_INSENSITIVE_ORDER);
-              button("Elegir marca \u25BC", v -> new AlertDialog.Builder(this).setTitle("Marcas")
-                .setItems(brands, (d, i) -> {
-                  model.setText(brands[i] + " ");
+              text("Toca tu marca (desliza para ver más)", 14, 0xFFB8C7DA);
+              LinearLayout row = new LinearLayout(this);
+              for (int i = 0; i < brands.length; i++) {
+                final String name = brands[i];
+                Marca card = new Marca(this, name, i);
+                card.setOnClickListener(v -> {
+                  model.setText(name + " ");
                   model.setSelection(model.length());
                   model.requestFocus();
-                }).show());
+                });
+                row.addView(card, new LinearLayout.LayoutParams(230, 260));
+              }
+              HorizontalScrollView strip = new HorizontalScrollView(this);
+              strip.addView(row);
+              box.addView(strip);
 
               text("Memoria RAM de ese celular", 15, 0xFF8FE9FF);
               ramGroup = new RadioGroup(this);
@@ -199,6 +206,17 @@ jobs:
               toast(name + " no está instalada");
             }
 
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+              super.onConfigurationChanged(c);
+              adjust(c);
+            }
+
+            void adjust(android.content.res.Configuration c) {
+              float d = getResources().getDisplayMetrics().density;
+              int side = 50 + (int) (Math.max(0, c.screenWidthDp - 600) / 2 * d);
+              box.setPadding(side, 90, side, 90);
+            }
+
             void generate(boolean dpi) {
               int tier = ramGroup.getCheckedRadioButtonId() - 1;
               int[][] all = {{192, 187, 182, 167, 90, 160}, {172, 177, 162, 145, 105, 75}, {157, 165, 155, 138, 92, 68}};
@@ -216,7 +234,9 @@ jobs:
                 results.addView(new Barra(this, names[i], n), new LinearLayout.LayoutParams(-1, 130));
                 copy += "\n" + names[i] + ": " + n;
               }
-              String extra = "Botón de disparo: " + (tier == 0 ? 52 : 46) + "%";
+              int size = tier == 0 ? 52 : 46;
+              results.addView(new Disparo(this, size), new LinearLayout.LayoutParams(-1, 360));
+              String extra = "Botón de disparo: " + size + "%";
               if (dpi) {
                 int sw = getResources().getConfiguration().smallestScreenWidthDp;
                 extra += "\nDPI (Ancho mínimo): súbelo unos 40 sobre tu número actual, sin pasar de 520."
@@ -283,6 +303,51 @@ jobs:
                 float x = w * n / 200f;
                 c.drawRoundRect(0, 80, x, 100, 10, 10, p);
                 c.drawCircle(x, 90, 18, p);
+              }
+            }
+
+            static class Marca extends View {
+              final String name; final int i;
+              final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              Marca(Context c, String name, int i) { super(c); this.name = name; this.i = i; setContentDescription(name); }
+              @Override protected void onDraw(Canvas c) {
+                float w = getWidth();
+                int color = Color.HSVToColor(new float[]{(i * 47) % 360, 0.7f, 1f});
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(6);
+                p.setColor(color);
+                c.drawRoundRect(w / 2 - 50, 20, w / 2 + 50, 190, 18, 18, p);
+                c.drawLine(w / 2 - 18, 40, w / 2 + 18, 40, p);
+                p.setStyle(Paint.Style.FILL);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setColor(0xFFFFFFFF);
+                p.setTextSize(30);
+                c.drawText(name, w / 2, 235, p);
+              }
+            }
+
+            static class Disparo extends View {
+              final int size;
+              final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              Disparo(Context c, int size) { super(c); this.size = size; }
+              @Override protected void onDraw(Canvas c) {
+                float x = getWidth() / 2f, y = 150, r = 70 + size;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0x55FF2D75);
+                c.drawCircle(x, y, r, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(8);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(x, y, r, p);
+                p.setStyle(Paint.Style.FILL);
+                c.save();
+                c.rotate(45, x, y);
+                c.drawRect(x - 20, y - 15, x + 20, y + 55, p);
+                c.drawArc(x - 20, y - 55, x + 20, y + 25, 180, 180, true, p);
+                c.restore();
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(36);
+                c.drawText("Botón de disparo " + size + "%", x, 330, p);
               }
             }
 
