@@ -70,12 +70,19 @@ jobs:
           </vector>
           EOF
           fi
-          if [ -f .github/mouse.png ]; then
-            cp .github/mouse.png app/src/main/res/drawable/mouse.jpg
-          elif [ -f .github/mouse.jpg ]; then
-            cp .github/mouse.jpg app/src/main/res/drawable/mouse.jpg
+          FOTO=$(find . -path ./app -prune -o -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) ! -iname 'icono*' -print | head -n 1)
+          echo "Imagen encontrada: $FOTO"
+          if [ -n "$FOTO" ]; then
+            EXT=jpg
+            if file "$FOTO" | grep -q 'PNG image'; then EXT=png; fi
+            cp "$FOTO" app/src/main/res/drawable/mouse.$EXT
           else
-            echo "Falta subir .github/mouse.png"; exit 1
+          cat > app/src/main/res/drawable/mouse.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+            <solid android:color="#33FFFFFF"/>
+            <size android:width="300dp" android:height="80dp"/>
+          </shape>
+          EOF
           fi
           cat > app/src/main/java/com/dairo/sensi/MainActivity.java <<'EOF'
           package com.dairo.sensi;
