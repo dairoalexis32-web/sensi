@@ -195,6 +195,17 @@ jobs:
               return group;
             }
 
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+              super.onConfigurationChanged(c);
+              adjust(c);
+            }
+
+            void adjust(android.content.res.Configuration c) {
+              float d = getResources().getDisplayMetrics().density;
+              int side = 50 + (int) (Math.max(0, c.screenWidthDp - 600) / 2 * d);
+              box.setPadding(side, 90, side, 90);
+            }
+
             void generate(boolean dpi) {
               withDpi = dpi;
               int hzAdj = new int[]{0, -4, -7}[hzGroup.getCheckedRadioButtonId() - 1];
