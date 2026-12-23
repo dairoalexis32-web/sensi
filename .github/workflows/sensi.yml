@@ -13,7 +13,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
       - name: Generar proyecto
         run: |
           mkdir -p app/src/main/java/com/dairo/sensi
@@ -24,14 +24,14 @@ jobs:
           include ':app'
           EOF
           cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.5.0' }
+          plugins { id 'com.android.application' version '8.9.1' }
           android {
             namespace 'com.dairo.sensi'
-            compileSdk 34
+            compileSdk 36
             defaultConfig {
               applicationId 'com.dairo.sensi'
               minSdk 24
-              targetSdk 34
+              targetSdk 36
               versionCode 1
               versionName '1.0'
             }
@@ -43,10 +43,6 @@ jobs:
             <queries>
               <package android:name="com.dts.freefireth"/>
               <package android:name="com.dts.freefiremax"/>
-              <intent>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-              </intent>
             </queries>
             <application android:label="Sensibilidades con Dairo &#128122;" android:icon="@drawable/icono" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard">
@@ -70,20 +66,6 @@ jobs:
           </vector>
           EOF
           fi
-          FOTO=$(find . -path ./app -prune -o -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) ! -iname 'icono*' -print | head -n 1)
-          echo "Imagen encontrada: $FOTO"
-          if [ -n "$FOTO" ]; then
-            EXT=jpg
-            if file "$FOTO" | grep -q 'PNG image'; then EXT=png; fi
-            cp "$FOTO" app/src/main/res/drawable/mouse.$EXT
-          else
-          cat > app/src/main/res/drawable/mouse.xml <<'EOF'
-          <shape xmlns:android="http://schemas.android.com/apk/res/android">
-            <solid android:color="#33FFFFFF"/>
-            <size android:width="300dp" android:height="80dp"/>
-          </shape>
-          EOF
-          fi
           cat > app/src/main/java/com/dairo/sensi/MainActivity.java <<'EOF'
           package com.dairo.sensi;
 
@@ -97,6 +79,9 @@ jobs:
 
           public class MainActivity extends Activity {
             LinearLayout box, results;
+            RadioGroup hzGroup, sizeGroup;
+            int tune = 0;
+            boolean withDpi = false;
             EditText model;
             RadioGroup ramGroup;
             String copy = "";
@@ -128,21 +113,21 @@ jobs:
               "HTC", "Nothing", "Sharp", "Ulefone", "Blackview", "Doogee", "Oukitel", "Cubot", "Umidigi",
               "Kalley", "Krip", "Hyundai", "Lanix", "Multilaser", "Positivo", "Philips", "Panasonic", "BlackBerry", "CAT", "Black Shark"};
               java.util.Arrays.sort(brands, String.CASE_INSENSITIVE_ORDER);
-              text("Toca tu marca (desliza para ver más)", 14, 0xFFB8C7DA);
-              LinearLayout row = new LinearLayout(this);
-              for (int i = 0; i < brands.length; i++) {
-                final String name = brands[i];
-                Marca card = new Marca(this, name, i);
-                card.setOnClickListener(v -> {
-                  model.setText(name + " ");
+              button("Elegir marca \u25BC", v -> new AlertDialog.Builder(this).setTitle("Marcas")
+                .setAdapter(new BaseAdapter() {
+                  public int getCount() { return brands.length; }
+                  public Object getItem(int i) { return brands[i]; }
+                  public long getItemId(int i) { return i; }
+                  public View getView(int i, View old, ViewGroup parent) {
+                    Marca card = new Marca(MainActivity.this, brands[i], i);
+                    card.setLayoutParams(new AbsListView.LayoutParams(-1, 260));
+                    return card;
+                  }
+                }, (d, i) -> {
+                  model.setText(brands[i] + " ");
                   model.setSelection(model.length());
                   model.requestFocus();
-                });
-                row.addView(card, new LinearLayout.LayoutParams(230, 260));
-              }
-              HorizontalScrollView strip = new HorizontalScrollView(this);
-              strip.addView(row);
-              box.addView(strip);
+                }).show());
 
               text("Memoria RAM de ese celular", 15, 0xFF8FE9FF);
               ramGroup = new RadioGroup(this);
@@ -160,11 +145,18 @@ jobs:
               ramGroup.check(ram <= 3 ? 1 : ram <= 5 ? 2 : 3);
               box.addView(ramGroup);
 
-              button("Ver sensibilidad sin DPI", v -> generate(false));
-              button("Ver sensibilidad con DPI", v -> generate(true));
+              text("Hz de la pantalla", 15, 0xFF8FE9FF);
+              float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
+              hzGroup = choices(new String[]{"60 Hz", "90 Hz", "120 Hz o más"}, hz < 75 ? 0 : hz < 105 ? 1 : 2);
+              text("Tamaño de la pantalla", 15, 0xFF8FE9FF);
+              sizeGroup = choices(new String[]{"Pequeña (hasta 6,3\")", "Normal (6,4 a 6,6\")", "Grande (6,7\" o más)"}, 1);
+              button("Ver sensibilidad sin DPI", v -> { tune = 0; generate(false); });
+              button("Ver sensibilidad con DPI", v -> { tune = 0; generate(true); });
               results = new LinearLayout(this);
               results.setOrientation(LinearLayout.VERTICAL);
               box.addView(results);
+              button("La mira no sube: +5", v -> { tune += 5; generate(withDpi); });
+              button("La mira se pasa de la cabeza: -5", v -> { tune -= 5; generate(withDpi); });
               button("Copiar", v -> {
                 if (copy.isEmpty()) { toast("Primero genera una sensibilidad"); return; }
                 ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
@@ -174,12 +166,6 @@ jobs:
               button("Abrir Free Fire", v -> open("com.dts.freefireth"));
               button("Abrir Free Fire MAX", v -> open("com.dts.freefiremax"));
 
-              text("Mi otra app: toca la imagen", 17, 0xFF8FE9FF);
-              ImageView other = new ImageView(this);
-              other.setImageResource(R.drawable.mouse);
-              other.setAdjustViewBounds(true);
-              other.setOnClickListener(v -> openByName("Dairo Mouse GG"));
-              box.addView(other, new LinearLayout.LayoutParams(-1, -2));
               if (Build.VERSION.SDK_INT >= 28) {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
                 lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -195,29 +181,24 @@ jobs:
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
             }
 
-            void openByName(String name) {
-              Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-              for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(q, 0)) {
-                if (r.loadLabel(getPackageManager()).toString().equalsIgnoreCase(name)) {
-                  open(r.activityInfo.packageName);
-                  return;
-                }
+            RadioGroup choices(String[] options, int selected) {
+              RadioGroup group = new RadioGroup(this);
+              for (int i = 0; i < options.length; i++) {
+                RadioButton r = new RadioButton(this);
+                r.setId(i + 1);
+                r.setText(options[i]);
+                r.setTextColor(0xFFFFFFFF);
+                group.addView(r);
               }
-              toast(name + " no está instalada");
-            }
-
-            @Override public void onConfigurationChanged(android.content.res.Configuration c) {
-              super.onConfigurationChanged(c);
-              adjust(c);
-            }
-
-            void adjust(android.content.res.Configuration c) {
-              float d = getResources().getDisplayMetrics().density;
-              int side = 50 + (int) (Math.max(0, c.screenWidthDp - 600) / 2 * d);
-              box.setPadding(side, 90, side, 90);
+              group.check(selected + 1);
+              box.addView(group);
+              return group;
             }
 
             void generate(boolean dpi) {
+              withDpi = dpi;
+              int hzAdj = new int[]{0, -4, -7}[hzGroup.getCheckedRadioButtonId() - 1];
+              int sizeAdj = new int[]{-4, 0, 5}[sizeGroup.getCheckedRadioButtonId() - 1];
               int tier = ramGroup.getCheckedRadioButtonId() - 1;
               int[][] all = {{192, 187, 182, 167, 90, 160}, {172, 177, 162, 145, 105, 75}, {157, 165, 155, 138, 92, 68}};
               String[] names = {"General", "Mira de punto rojo", "Mira 2x", "Mira 4x", "Francotirador", "Cámara libre"};
@@ -230,7 +211,7 @@ jobs:
               results.addView(t);
               copy = title;
               for (int i = 0; i < 6; i++) {
-                int n = all[tier][i] - (dpi ? 10 : 0);
+                int n = Math.max(0, Math.min(200, all[tier][i] - (dpi ? 10 : 0) + hzAdj + sizeAdj + tune));
                 results.addView(new Barra(this, names[i], n), new LinearLayout.LayoutParams(-1, 130));
                 copy += "\n" + names[i] + ": " + n;
               }
